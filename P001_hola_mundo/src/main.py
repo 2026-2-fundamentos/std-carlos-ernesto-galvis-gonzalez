@@ -6,3 +6,5 @@ def pregunta_01():
 def pregunta_02():
 
     return "Hello cruel world!"
+
+x = "toca guardar el archivo cuando se abre porque si no no pasa el test"
