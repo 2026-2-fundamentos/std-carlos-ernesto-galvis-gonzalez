@@ -1,3 +1,0 @@
-sex,n,threshold,mean_predicted,observed_rate,calibration_gap,flagged,flagged_rate,true_positives,false_positives,false_negatives,true_negatives,precision,recall,false_positive_rate
-1,3585,0.5,0.4807,0.2315,0.2492,1629,0.4544,574,1055,256,1700,0.3524,0.6916,0.3829
-2,5415,0.5,0.4409,0.1993,0.2416,1742,0.3217,641,1101,438,3235,0.368,0.5941,0.2539
