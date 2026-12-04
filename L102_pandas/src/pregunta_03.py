@@ -1,3 +1,15 @@
+from pathlib import Path
+
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+
+
+def leer(nombre):
+    """Lee una tabla separada por tabuladores de la carpeta data/."""
+    return pd.read_csv(DATA_DIR / nombre, sep="\t")
+
+
 def pregunta_03():
     """
     Usando `data/tbl0.tsv`, cuente cuántos registros hay para cada categoría
@@ -13,4 +25,4 @@ def pregunta_03():
         ...
     """
 
-    raise NotImplementedError
+    return leer("tbl0.tsv").groupby("c1").size()

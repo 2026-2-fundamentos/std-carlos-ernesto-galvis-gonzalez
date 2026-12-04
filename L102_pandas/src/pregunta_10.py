@@ -1,3 +1,15 @@
+from pathlib import Path
+
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+
+
+def leer(nombre):
+    """Lee una tabla separada por tabuladores de la carpeta data/."""
+    return pd.read_csv(DATA_DIR / nombre, sep="\t")
+
+
 def pregunta_10():
     """
     Usando `data/tbl0.tsv`, construya para cada categoría de la columna `c1`
@@ -15,4 +27,8 @@ def pregunta_10():
         ...
     """
 
-    raise NotImplementedError
+    df = leer("tbl0.tsv")
+    resultado = df.groupby("c1")["c2"].apply(
+        lambda valores: ":".join(str(v) for v in sorted(valores))
+    )
+    return resultado.to_frame(name="c2")

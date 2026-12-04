@@ -1,3 +1,15 @@
+from pathlib import Path
+
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+
+
+def leer(nombre):
+    """Lee una tabla separada por tabuladores de la carpeta data/."""
+    return pd.read_csv(DATA_DIR / nombre, sep="\t")
+
+
 def pregunta_08():
     """
     Retorne la tabla `data/tbl0.tsv` completa con una columna adicional
@@ -12,4 +24,6 @@ def pregunta_08():
         ...
     """
 
-    raise NotImplementedError
+    df = leer("tbl0.tsv")
+    df["suma"] = df["c0"] + df["c2"]
+    return df

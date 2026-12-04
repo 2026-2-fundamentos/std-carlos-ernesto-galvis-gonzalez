@@ -1,3 +1,22 @@
+from pathlib import Path
+
+import pandas as pd
+
+ACTIVITY_DIR = Path(__file__).resolve().parents[1]
+DATA_DIR = ACTIVITY_DIR / "data"
+SUBMISSION_DIR = ACTIVITY_DIR / "submission"
+
+
+def construir_dataset(split_dir):
+    """Una fila por archivo .txt: (frase, carpeta de sentimiento)."""
+    filas = []
+    for target_dir in sorted(p for p in split_dir.iterdir() if p.is_dir()):
+        for archivo in sorted(target_dir.glob("*.txt")):
+            frase = archivo.read_text(encoding="utf-8").strip()
+            filas.append({"phrase": frase, "target": target_dir.name})
+    return pd.DataFrame(filas, columns=["phrase", "target"])
+
+
 def pregunta_01():
     """
     Las frases de este laboratorio no están en una tabla, sino en miles de
@@ -26,4 +45,7 @@ def pregunta_01():
         ...
     """
 
-    raise NotImplementedError
+    SUBMISSION_DIR.mkdir(parents=True, exist_ok=True)
+    for split in ["train", "test"]:
+        dataset = construir_dataset(DATA_DIR / split)
+        dataset.to_csv(SUBMISSION_DIR / f"{split}_dataset.csv", index=False)

@@ -1,3 +1,67 @@
+import json
+from pathlib import Path
+
+import pandas as pd
+
+ACTIVITY_DIR = Path(__file__).resolve().parents[1]
+DATA_FILE = ACTIVITY_DIR / "data" / "insurance.csv.gz"
+REPORT_FILE = ACTIVITY_DIR / "submission" / "privacy_report.json"
+PUBLISHED_FILE = ACTIVITY_DIR / "submission" / "insurance_published.csv"
+
+K = 5
+ORIGINAL_QUASI_IDENTIFIERS = ["age", "sex", "bmi", "children", "region"]
+SCHEMES = {
+    "with_children": ["age_group", "sex", "bmi_group", "children_group", "region"],
+    "without_children": ["age_group", "sex", "bmi_group", "region"],
+}
+
+
+def generalizar(df):
+    df = df.copy()
+    df["age_group"] = pd.cut(
+        df["age"],
+        bins=[17, 29, 39, 49, 64],
+        labels=["18-29", "30-39", "40-49", "50-64"],
+    ).astype(str)
+    df["bmi_group"] = pd.cut(
+        df["bmi"],
+        bins=[-float("inf"), 18.5, 25, 30, float("inf")],
+        labels=["bajo peso", "normal", "sobrepeso", "obesidad"],
+        right=False,
+    ).astype(str)
+    df["children_group"] = pd.cut(
+        df["children"],
+        bins=[-1, 0, 2, float("inf")],
+        labels=["0", "1-2", "3+"],
+    ).astype(str)
+    return df
+
+
+def evaluar_esquema(df, quasi_identifiers):
+    """Mide k, suprime clases con menos de K registros y revisa diversidad."""
+    tamanos = df.groupby(quasi_identifiers)[quasi_identifiers[0]].transform("size")
+    publicados = df[tamanos >= K]
+
+    fumadores_distintos = publicados.groupby(quasi_identifiers)["smoker"].transform(
+        "nunique"
+    )
+    sin_diversidad = publicados[fumadores_distintos == 1]
+
+    resumen = {
+        "quasi_identifiers": quasi_identifiers,
+        "equivalence_classes": int(df.groupby(quasi_identifiers).ngroups),
+        "k_before_suppression": int(tamanos.min()),
+        "suppressed_records": int((tamanos < K).sum()),
+        "published_records": int(len(publicados)),
+        "published_classes": int(publicados.groupby(quasi_identifiers).ngroups),
+        "classes_without_smoker_diversity": int(
+            sin_diversidad.groupby(quasi_identifiers).ngroups
+        ),
+        "records_without_smoker_diversity": int(len(sin_diversidad)),
+    }
+    return resumen, publicados
+
+
 def pregunta_01():
     """
     Una aseguradora quiere publicar datos de sus afiliados para que un grupo
@@ -80,4 +144,41 @@ def pregunta_01():
         }
     """
 
-    raise NotImplementedError
+    original = pd.read_csv(DATA_FILE)
+    df = generalizar(original)
+
+    tamanos_originales = original.groupby(ORIGINAL_QUASI_IDENTIFIERS)[
+        "age"
+    ].transform("size")
+
+    schemes = {}
+    publicados_por_esquema = {}
+    for nombre, columnas in SCHEMES.items():
+        schemes[nombre], publicados_por_esquema[nombre] = evaluar_esquema(df, columnas)
+
+    selected = min(schemes, key=lambda nombre: schemes[nombre]["suppressed_records"])
+    publicados = publicados_por_esquema[selected]
+
+    report = {
+        "original_k": int(tamanos_originales.min()),
+        "original_unique_records": int((tamanos_originales == 1).sum()),
+        "schemes": schemes,
+        "selected_scheme": selected,
+        "mean_charges_original": round(float(original["charges"].mean()), 4),
+        "mean_charges_published": round(float(publicados["charges"].mean()), 4),
+        "smoker_rate_original": round(float((original["smoker"] == "yes").mean()), 4),
+        "smoker_rate_published": round(float((publicados["smoker"] == "yes").mean()), 4),
+    }
+
+    REPORT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    with open(REPORT_FILE, "w", encoding="utf-8") as file:
+        json.dump(report, file, indent=2, ensure_ascii=False)
+
+    columnas = SCHEMES[selected] + ["smoker", "charges"]
+    publicados[columnas].to_csv(PUBLISHED_FILE, index=False)
+
+    return report
+
+
+if __name__ == "__main__":
+    print(json.dumps(pregunta_01(), indent=2, ensure_ascii=False))

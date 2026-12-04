@@ -1,4 +1,73 @@
-import pandas as pd
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")  # genera la imagen sin abrir ventanas
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+
+ACTIVITY_DIR = Path(__file__).resolve().parents[1]
+DATA_FILE = ACTIVITY_DIR / "data" / "sales.csv.gz"
+SUBMISSION_DIR = ACTIVITY_DIR / "submission"
+CSV_FILE = SUBMISSION_DIR / "cohort_retention.csv"
+PNG_FILE = SUBMISSION_DIR / "cohort_retention_heatmap.png"
+
+
+def calcular_retencion(sales):
+    sales = sales[["CustomerID", "OrderDate"]].copy()
+    sales["order_month"] = pd.to_datetime(sales["OrderDate"]).dt.to_period("M")
+    sales["cohort"] = sales.groupby("CustomerID")["order_month"].transform("min")
+    sales["period_index"] = (
+        (sales["order_month"].dt.year - sales["cohort"].dt.year) * 12
+        + (sales["order_month"].dt.month - sales["cohort"].dt.month)
+    )
+
+    retention = (
+        sales.groupby(["cohort", "period_index"])["CustomerID"]
+        .nunique()
+        .reset_index(name="active_customers")
+    )
+    retention["cohort_size"] = retention.groupby("cohort")["active_customers"].transform(
+        "first"  # el período 0 es el primero de cada cohorte
+    )
+    retention["retention_rate"] = (
+        retention["active_customers"] / retention["cohort_size"]
+    ).round(4)
+    retention["cohort_month"] = retention["cohort"].astype(str)
+    retention = retention.sort_values(["cohort_month", "period_index"])
+    return retention[
+        ["cohort_month", "period_index", "active_customers", "cohort_size", "retention_rate"]
+    ].reset_index(drop=True)
+
+
+def dibujar_heatmap(retention, path):
+    matriz = retention.pivot(
+        index="cohort_month", columns="period_index", values="retention_rate"
+    )
+    valores = np.ma.masked_invalid(matriz.to_numpy(dtype=float))  # NaN -> celda vacía
+
+    fig, ax = plt.subplots(figsize=(10, 6))
+    imagen = ax.imshow(valores, cmap="Blues", vmin=0, vmax=1, aspect="auto")
+    for i in range(matriz.shape[0]):
+        for j in range(matriz.shape[1]):
+            valor = matriz.iat[i, j]
+            if pd.notna(valor):
+                ax.text(
+                    j, i, f"{valor:.0%}", ha="center", va="center",
+                    color="white" if valor > 0.6 else "black", fontsize=9,
+                )
+    ax.set_xticks(range(matriz.shape[1]), matriz.columns)
+    ax.set_yticks(range(matriz.shape[0]), matriz.index)
+    ax.set_xlabel("Meses desde la primera compra (period_index)")
+    ax.set_ylabel("Cohorte (mes de la primera compra)")
+    ax.set_title("Retención de clientes por cohorte")
+    barra = fig.colorbar(imagen, ax=ax)
+    barra.ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    fig.tight_layout()
+    fig.savefig(path, dpi=120)
+    plt.close(fig)
 
 
 def build_cohort_analysis() -> pd.DataFrame:
@@ -44,4 +113,14 @@ def build_cohort_analysis() -> pd.DataFrame:
         ...
     """
 
-    raise NotImplementedError
+    retention = calcular_retencion(pd.read_csv(DATA_FILE))
+
+    SUBMISSION_DIR.mkdir(parents=True, exist_ok=True)
+    retention.to_csv(CSV_FILE, index=False)
+    dibujar_heatmap(retention, PNG_FILE)
+
+    return retention
+
+
+if __name__ == "__main__":
+    print(build_cohort_analysis())
